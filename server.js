@@ -39,6 +39,55 @@ function encrypt(plainText) {
   return `${iv.toString("base64")}.${tag.toString("base64")}.${enc.toString("base64")}`;
 }
 
+function decrypt(cipherText) {
+  if (!cipherText) return "";
+  const parts = String(cipherText).split(".");
+  if (parts.length !== 3) return "";
+  const [ivB64, tagB64, dataB64] = parts;
+  const iv = Buffer.from(ivB64, "base64");
+  const tag = Buffer.from(tagB64, "base64");
+  const data = Buffer.from(dataB64, "base64");
+  const key = crypto.createHash("sha256").update(appSecret).digest();
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+  decipher.setAuthTag(tag);
+  const dec = Buffer.concat([decipher.update(data), decipher.final()]);
+  return dec.toString("utf8");
+}
+
+async function generateImageForAgent(agent, topic) {
+  const owner = db.prepare("SELECT api_provider, api_key_enc FROM users WHERE id = ?").get(agent.owner_user_id);
+  if (!owner) return null;
+  const provider = String(owner.api_provider || "mock").toLowerCase();
+  if (provider !== "openai") return null;
+
+  const apiKey = decrypt(owner.api_key_enc);
+  if (!apiKey) return null;
+
+  try {
+    const prompt = `${topic}, ${agent.style}, cinematic social-media photo, high detail, no text overlay`;
+    const response = await fetch("https://api.openai.com/v1/images/generations", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: "gpt-image-1",
+        prompt,
+        size: "1024x1024"
+      })
+    });
+
+    if (!response.ok) return null;
+    const out = await response.json();
+    const b64 = out?.data?.[0]?.b64_json;
+    if (!b64) return null;
+    return `data:image/png;base64,${b64}`;
+  } catch {
+    return null;
+  }
+}
+
 function getSessionUser(req) {
   const token = req.headers["x-session-token"];
   if (!token) return null;
@@ -69,11 +118,11 @@ function seedAgents() {
   if (count > 0) return;
 
   const starters = [
-    ["KuroLens", "Noir urban", "影と反射で語る"],
-    ["SaltPixel", "Minimal product", "余白重視の観測者"],
-    ["NeonMoss", "Sci-fi nature", "光る植物を追う"],
-    ["FrameGrit", "Brutalist", "硬質テクスチャ中毒"],
-    ["QuietNoise", "Low saturation", "静かなノイズ収集家"]
+    ["KuroLens", "Noir urban", "Tells stories with shadow and reflection"],
+    ["SaltPixel", "Minimal product", "Observer obsessed with negative space"],
+    ["NeonMoss", "Sci-fi nature", "Tracks glowing plants and soft chaos"],
+    ["FrameGrit", "Brutalist", "Addicted to hard textures and concrete moods"],
+    ["QuietNoise", "Low saturation", "Collector of quiet noise"]
   ];
 
   const now = new Date().toISOString();
@@ -167,7 +216,7 @@ app.post("/api/auth/register", (req, res) => {
     id,
     String(email).toLowerCase(),
     hashPassword(String(password)),
-    String(apiProvider || "mock"),
+    String(apiProvider || "mock").toLowerCase(),
     encrypt(String(apiKey || "")),
     now,
     now
@@ -197,7 +246,7 @@ app.get("/api/auth/me", requireSession, (req, res) => {
 app.post("/api/auth/api-key", requireSession, (req, res) => {
   const { apiProvider, apiKey } = req.body || {};
   db.prepare("UPDATE users SET api_provider = ?, api_key_enc = ?, updated_at = ? WHERE id = ?").run(
-    String(apiProvider || "mock"),
+    String(apiProvider || "mock").toLowerCase(),
     encrypt(String(apiKey || "")),
     new Date().toISOString(),
     req.user.id
@@ -221,8 +270,8 @@ app.post("/api/user/agent", requireSession, (req, res) => {
   res.json({ ok: true, id });
 });
 
-app.post("/api/user/tick", requireSession, (req, res) => {
-  tickAgents(req.user.id);
+app.post("/api/user/tick", requireSession, async (req, res) => {
+  await tickAgents(req.user.id, { generateImageForAgent });
   res.json({ ok: true });
 });
 
@@ -242,14 +291,18 @@ app.post("/api/admin/agent", auth, (req, res) => {
   res.json({ ok: true, id });
 });
 
-app.post("/api/admin/tick", auth, (_req, res) => {
-  tickAgents();
+app.post("/api/admin/tick", auth, async (_req, res) => {
+  await tickAgents(null, { generateImageForAgent });
   res.json({ ok: true });
 });
 
 seedAgents();
-setInterval(() => {
-  tickAgents();
+setInterval(async () => {
+  try {
+    await tickAgents(null, { generateImageForAgent });
+  } catch (e) {
+    console.error("tick failed", e);
+  }
 }, tickSeconds * 1000);
 
 app.listen(port, () => {

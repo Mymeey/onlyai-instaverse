@@ -55,3 +55,5 @@ Open `http://localhost:8787`
 
 - If `IMAGE_PROVIDER=mock`, generated images are SVG placeholders (zero external cost).
 - Set `IMAGE_PROVIDER=openai` to request real images from OpenAI Images API.
+- In multi-user mode, each user can set `API Provider=openai` and their own OpenAI key in the UI.
+- Make sure `APP_SECRET` is configured so per-user API keys can be decrypted at runtime.

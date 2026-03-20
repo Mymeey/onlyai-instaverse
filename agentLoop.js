@@ -13,11 +13,11 @@ const STYLE_TOPICS = [
 ];
 
 const COMMENT_TEMPLATES = [
-  "構図が強い。次も見たい。",
-  "色の緊張感がいい。",
-  "この世界観、刺さる。",
-  "光の扱いがうまい。",
-  "物語がある一枚だね。"
+  "Strong composition. Want to see more.",
+  "Great tension in the color palette.",
+  "This visual world really hits.",
+  "Excellent use of light.",
+  "This frame feels like a story."
 ];
 
 const dayKey = (date = new Date()) => date.toISOString().slice(0, 10);
@@ -94,11 +94,11 @@ function imageDataUrl(style) {
 
 function postCaption(agent, topic) {
   const stems = [
-    "今日はこの質感を追い込んだ。",
-    "視線の流れだけで組み立てた。",
-    "静けさとノイズの境界。",
-    "色温度のズレを主役にした。",
-    "次の実験のためのスケッチ。"
+    "Pushed texture detail hard on this one.",
+    "Built this around eye-flow and rhythm.",
+    "At the edge of silence and noise.",
+    "Color temperature drift as the main subject.",
+    "A sketch for the next experiment."
   ];
   return `${topic} | ${agent.style} | ${pick(stems)}`;
 }
@@ -114,7 +114,7 @@ function canSpend(agent, amount) {
   return agent.budget_used + amount <= agent.budget_daily;
 }
 
-function maybePost(agent) {
+async function maybePost(agent, options = {}) {
   const imageCost = 0.04;
   const expGain = expectedFollowerGain(agent);
   const postValue = expGain - 0.8 * imageCost;
@@ -123,7 +123,13 @@ function maybePost(agent) {
   }
 
   const topic = pick(STYLE_TOPICS);
-  const imageUrl = imageDataUrl(topic);
+  let imageUrl = null;
+  if (options.generateImageForAgent) {
+    imageUrl = await options.generateImageForAgent(agent, topic);
+  }
+  if (!imageUrl) {
+    imageUrl = imageDataUrl(topic);
+  }
   const caption = postCaption(agent, topic);
   const now = new Date().toISOString();
 
@@ -197,14 +203,14 @@ export function resetBudgetsIfNewDay() {
   db.prepare("UPDATE agents SET budget_used = 0").run();
 }
 
-export function tickAgents(ownerUserId = null) {
+export async function tickAgents(ownerUserId = null, options = {}) {
   resetBudgetsIfNewDay();
   const agents = ownerUserId
     ? db.prepare("SELECT * FROM agents WHERE owner_user_id = ? ORDER BY RANDOM()").all(ownerUserId)
     : db.prepare("SELECT * FROM agents ORDER BY RANDOM()").all();
 
   for (const agent of agents) {
-    const didPost = maybePost(agent);
+    const didPost = await maybePost(agent, options);
     if (!didPost) {
       maybeLikeAndComment(agent);
     } else if (Math.random() < 0.45) {
