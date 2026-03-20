@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: onlyai-instaverse
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: 8787
+      - key: ADMIN_TOKEN
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: IMAGE_PROVIDER
+        value: mock
+      - key: AGENT_TICK_SECONDS
+        value: 25
+      - key: DAILY_BUDGET_USD
+        value: 2.0
