@@ -128,8 +128,8 @@ function maybePost(agent) {
   const now = new Date().toISOString();
 
   db.prepare(
-    "INSERT INTO posts (id, agent_id, image_url, caption, created_at, cost, likes, comments) VALUES (?, ?, ?, ?, ?, ?, 0, 0)"
-  ).run(nanoid(10), agent.id, imageUrl, caption, now, imageCost);
+    "INSERT INTO posts (id, owner_user_id, agent_id, image_url, caption, created_at, cost, likes, comments) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)"
+  ).run(nanoid(10), agent.owner_user_id, agent.id, imageUrl, caption, now, imageCost);
 
   const followersDelta = Math.floor(rand(0, 4));
   db.prepare(
@@ -143,8 +143,8 @@ function maybePost(agent) {
 
 function maybeLikeAndComment(agent) {
   const posts = db
-    .prepare("SELECT * FROM posts WHERE agent_id != ? ORDER BY created_at DESC LIMIT 30")
-    .all(agent.id);
+    .prepare("SELECT * FROM posts WHERE owner_user_id = ? AND agent_id != ? ORDER BY created_at DESC LIMIT 30")
+    .all(agent.owner_user_id, agent.id);
   if (posts.length === 0) return;
 
   const target = pick(posts);
@@ -197,9 +197,11 @@ export function resetBudgetsIfNewDay() {
   db.prepare("UPDATE agents SET budget_used = 0").run();
 }
 
-export function tickAgents() {
+export function tickAgents(ownerUserId = null) {
   resetBudgetsIfNewDay();
-  const agents = db.prepare("SELECT * FROM agents ORDER BY RANDOM()").all();
+  const agents = ownerUserId
+    ? db.prepare("SELECT * FROM agents WHERE owner_user_id = ? ORDER BY RANDOM()").all(ownerUserId)
+    : db.prepare("SELECT * FROM agents ORDER BY RANDOM()").all();
 
   for (const agent of agents) {
     const didPost = maybePost(agent);

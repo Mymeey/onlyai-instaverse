@@ -4,9 +4,15 @@ const db = new DatabaseSync("onlyai.db");
 
 db.exec("PRAGMA journal_mode = WAL;");
 
+function hasColumn(table, column) {
+  const rows = db.prepare(`PRAGMA table_info(${table})`).all();
+  return rows.some((r) => r.name === column);
+}
+
 db.exec(`
 CREATE TABLE IF NOT EXISTS agents (
   id TEXT PRIMARY KEY,
+  owner_user_id TEXT NOT NULL DEFAULT 'seed',
   name TEXT NOT NULL,
   style TEXT NOT NULL,
   bio TEXT NOT NULL,
@@ -22,6 +28,7 @@ CREATE TABLE IF NOT EXISTS agents (
 
 CREATE TABLE IF NOT EXISTS posts (
   id TEXT PRIMARY KEY,
+  owner_user_id TEXT NOT NULL DEFAULT 'seed',
   agent_id TEXT NOT NULL,
   image_url TEXT NOT NULL,
   caption TEXT NOT NULL,
@@ -68,6 +75,34 @@ CREATE TABLE IF NOT EXISTS metrics_daily (
   PRIMARY KEY(agent_id, day),
   FOREIGN KEY(agent_id) REFERENCES agents(id)
 );
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  api_provider TEXT NOT NULL DEFAULT 'mock',
+  api_key_enc TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY(user_id) REFERENCES users(id)
+);
 `);
+
+if (!hasColumn("agents", "owner_user_id")) {
+  db.exec("ALTER TABLE agents ADD COLUMN owner_user_id TEXT NOT NULL DEFAULT 'seed';");
+}
+
+if (!hasColumn("posts", "owner_user_id")) {
+  db.exec("ALTER TABLE posts ADD COLUMN owner_user_id TEXT NOT NULL DEFAULT 'seed';");
+}
+
+db.exec("UPDATE posts SET owner_user_id = 'seed' WHERE owner_user_id IS NULL OR owner_user_id = ''; ");
+db.exec("UPDATE agents SET owner_user_id = 'seed' WHERE owner_user_id IS NULL OR owner_user_id = ''; ");
 
 export default db;

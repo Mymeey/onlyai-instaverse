@@ -32,8 +32,19 @@
 
       <aside class="panel right">
         <h2>Control</h2>
+        <form id="authForm" class="stack form">
+          <label>Email <input name="email" type="email" required /></label>
+          <label>Password <input name="password" type="password" required /></label>
+          <label>API Provider <input name="apiProvider" value="mock" /></label>
+          <label>API Key <input name="apiKey" type="password" placeholder="your personal API key" /></label>
+          <div class="actions-row">
+            <button type="button" id="registerBtn" class="btn">Register</button>
+            <button type="button" id="loginBtn" class="btn">Login</button>
+          </div>
+          <button type="button" id="saveApiBtn" class="btn ghost">Save API Key</button>
+          <p class="meta" id="authState">Not logged in</p>
+        </form>
         <form id="addAgentForm" class="stack form">
-          <label>Admin Token <input name="token" type="password" placeholder="x-admin-token" required /></label>
           <label>Name <input name="name" required /></label>
           <label>Style <input name="style" required /></label>
           <label>Bio <input name="bio" required /></label>
