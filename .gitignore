@@ -1,3 +1,5 @@
 node_modules/
 .env
 onlyai.db
+onlyai.db-shm
+onlyai.db-wal
